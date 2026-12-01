@@ -539,7 +539,8 @@ const sbDelete = (path) => sbFetch(path, { method: 'DELETE', prefer: 'return=min
 //  UTILS
 // =============================================================
 const fmt = n => 'kr\u00a0' + Number(n||0).toLocaleString('nb-NO', {minimumFractionDigits:2, maximumFractionDigits:2});
-const fmtN = n => Number(n||0).toLocaleString('nb-NO', {minimumFractionDigits:0, maximumFractionDigits:2});
+const fmtN    = n => Number(n||0).toLocaleString('nb-NO', {minimumFractionDigits:0, maximumFractionDigits:2});
+const fmtAmt  = n => Number(n||0).toLocaleString('nb-NO', {minimumFractionDigits:2, maximumFractionDigits:2});
 const fmtDate    = s => s ? s.slice(0,10).split('-').reverse().join('.') : '';
 const parseNbDate = s => {
   if (!s) return today();
@@ -1421,7 +1422,7 @@ function buildInnkjopForm(supplierType) {
       </select>
       <input type="text" inputmode="decimal" placeholder="${showVat?'Pris eks. MVA':'Enhetspris'}" value="${esc(String(r.unitPrice))}" id="pr-price-${r.id}" style="text-align:right" title="${showVat?'Enhetspris ekskl. MVA':'Enhetspris'}" onchange="updatePurchaseRow(${r.id},'unitPrice',this.value);calcPurchaseRow(${r.id})">
       ${showVat ? `<select id="pr-vat-${r.id}" title="MVA-sats" style="font-size:0.8rem;padding:4px 2px;${hasVat?'color:#1565c0;font-weight:700;border-color:#90caf9;background:#e3f2fd':''}" onchange="setVatRate(${r.id},parseInt(this.value))">${vatOpts(r)}</select>` : ''}
-      <input type="text" inputmode="decimal" id="pr-total-${r.id}" value="${r.total > 0 ? fmtN(r.total) : ''}" placeholder="Total" style="font-size:13px;text-align:right;${hasVat?'color:#1565c0;font-weight:600;background:#e3f2fd;border-color:#90caf9':'background:var(--bg2);border-color:var(--bg3);color:var(--text2)'}" title="${hasVat?'Totalbeløp inkl. MVA — tast inn eks-MVA total for å beregne enhetspris':'Skriv inn totalprisen — enhetspris beregnes automatisk'}" onchange="calcPurchaseRowFromTotal(${r.id},this.value)">
+      <input type="text" inputmode="decimal" id="pr-total-${r.id}" value="${r.total > 0 ? fmtAmt(r.total) : ''}" placeholder="Total" style="font-size:13px;text-align:right;${hasVat?'color:#1565c0;font-weight:600;background:#e3f2fd;border-color:#90caf9':'background:var(--bg2);border-color:var(--bg3);color:var(--text2)'}" title="${hasVat?'Totalbeløp inkl. MVA — tast inn eks-MVA total for å beregne enhetspris':'Skriv inn totalprisen — enhetspris beregnes automatisk'}" onchange="calcPurchaseRowFromTotal(${r.id},this.value)">
       <button class="btn btn-sm btn-danger btn-icon" onclick="removePurchaseRow(${r.id})">✕</button>
     </div>`;
   }).join('');
@@ -1502,7 +1503,7 @@ function calcPurchaseRow(id) {
   const vatMult = 1 + (row.vatRate || 0) / 100;
   row.total = qty * up * vatMult;
   const totalEl = document.getElementById('pr-total-' + id);
-  if (totalEl) totalEl.value = row.total > 0 ? fmtN(row.total) : '';
+  if (totalEl) totalEl.value = row.total > 0 ? fmtAmt(row.total) : '';
   refreshPurchaseTotal();
 }
 
@@ -1518,7 +1519,7 @@ function calcPurchaseRowFromTotal(id, totalVal) {
     row.unitPrice = String(unitPriceEx);
     row.total = total;
     const priceEl = document.getElementById('pr-price-' + id);
-    if (priceEl) priceEl.value = fmtN(unitPriceEx);
+    if (priceEl) priceEl.value = fmtAmt(unitPriceEx);
   }
   refreshPurchaseTotal();
 }
@@ -2603,7 +2604,7 @@ function calcEditReceiptRow(idx) {
   const vatMult = 1 + (row.vatRate || 0) / 100;
   row.total = qty * up * vatMult;
   const totalEl = document.getElementById('er-total-' + idx);
-  if (totalEl) totalEl.value = row.total > 0 ? fmtN(row.total) : '';
+  if (totalEl) totalEl.value = row.total > 0 ? fmtAmt(row.total) : '';
 }
 
 function calcEditReceiptRowFromTotal(idx, totalVal) {
@@ -2617,7 +2618,7 @@ function calcEditReceiptRowFromTotal(idx, totalVal) {
     row.unitPrice = String(unitPriceEx);
     row.total = total;
     const priceEl = document.getElementById('er-price-' + idx);
-    if (priceEl) priceEl.value = fmtN(unitPriceEx);
+    if (priceEl) priceEl.value = fmtAmt(unitPriceEx);
   }
 }
 
