@@ -640,6 +640,7 @@ function getTabs(role) {
     { id: 'innkjop',    label: '🛒 Innkjøp' },
     { id: 'daglig',     label: '📋 Daglig' },
     { id: 'bestilling', label: '📑 Bestilling' },
+    { id: 'innsikt',    label: '💡 Innsikt' },
     { id: 'lojalitet',  label: '🧩 Quiz' },
   ];
 }
@@ -5127,7 +5128,8 @@ async function buildBordplan() {
         sbGet(`bordplan_bookings?booking_date=eq.${dateStr}&order=start_time`),
         sbGet(`bordplan_bookings?recurring_weekly=eq.true&recurring_weekday=eq.${isoWkday}&booking_date=is.null&order=start_time`),
       ]);
-      bookings = [...specific, ...recurring];
+      const recurringFiltered = recurring.filter(b => !(b.skip_dates || []).includes(dateStr));
+      bookings = [...specific, ...recurringFiltered];
     } catch(e) {}
     ST._bpBookings = bookings;
   } else {
@@ -5219,7 +5221,7 @@ async function buildBordplan() {
             </div>
             <div style="display:flex;gap:3px;flex-shrink:0">
               <button class="btn btn-sm" onclick="openBpBookingModal(${idsJson},'${dateStr}','${b.id}')">✏️</button>
-              <button class="btn btn-sm" style="color:#c62828" onclick="deleteBpBooking('${b.id}',${!!b.recurring_weekly})">🗑</button>
+              <button class="btn btn-sm" style="color:#c62828" onclick="deleteBpBooking('${b.id}',${!!b.recurring_weekly},'${dateStr}')">🗑</button>
             </div>
           </div>
           <div style="color:#666;margin-top:2px">🪑 ${esc(tLabels)}${b.note?' · '+esc(b.note):''}</div>
@@ -5234,6 +5236,7 @@ async function buildBordplan() {
       <button class="btn btn-sm" onclick="ST._bpDate='${shiftDate(dateStr,-1)}';ST._bpBookings=null;ST._bpLayout=null;ST._bpSelected=[];renderTab()">◀</button>
       <strong style="min-width:170px;text-align:center">${fmtLong(dateStr)}</strong>
       <button class="btn btn-sm" onclick="ST._bpDate='${shiftDate(dateStr,1)}';ST._bpBookings=null;ST._bpLayout=null;ST._bpSelected=[];renderTab()">▶</button>
+      <input type="date" value="${dateStr}" title="Hopp til dato" onchange="ST._bpDate=this.value;ST._bpBookings=null;ST._bpLayout=null;ST._bpSelected=[];renderTab()" style="padding:4px 6px;border:1px solid #ccc;border-radius:4px;font-size:0.85rem;cursor:pointer">
       <button class="btn btn-sm" onclick="ST._bpDate=new Date().toISOString().slice(0,10);ST._bpBookings=null;ST._bpLayout=null;ST._bpSelected=[];renderTab()">I dag</button>
       <span style="margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         ${selCount > 0
@@ -5662,15 +5665,54 @@ async function saveBpBooking(existingId, fallbackDate) {
   }
 }
 
-async function deleteBpBooking(id, isRecurring) {
-  const msg = isRecurring
-    ? 'Dette er en ukentlig gjentagende booking. Vil du slette den for alle uker?'
-    : 'Slett denne bookingen?';
-  if (!confirm(msg)) return;
+function deleteBpBooking(id, isRecurring, dateStr) {
+  if (!isRecurring) {
+    if (!confirm('Slett denne bookingen?')) return;
+    sbDelete('bordplan_bookings?id=eq.' + id)
+      .then(() => { ST._bpBookings = null; showAlert('Booking slettet.'); renderTab(); })
+      .catch(e => showAlert('Feil ved sletting: ' + e.message, 'error'));
+    return;
+  }
+  // Recurring: show choice modal
+  const modal = document.getElementById('bp-modal');
+  const inner = document.getElementById('bp-modal-inner');
+  if (!modal || !inner) return;
+  const fmtD = s => new Date(s + 'T12:00:00').toLocaleDateString('nb-NO', {weekday:'long', day:'numeric', month:'long'});
+  inner.innerHTML = `
+    <h3 style="margin:0 0 10px;font-size:1rem">Slett ukentlig booking</h3>
+    <p style="font-size:0.88rem;color:#555;margin:0 0 16px">Velg om du vil avlyse bare for <strong>${fmtD(dateStr)}</strong>, eller slette den for alle uker fremover.</p>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="btn btn-primary" onclick="skipBpBookingDate('${id}','${dateStr}')">Avlys bare for ${fmtD(dateStr)}</button>
+      <button class="btn" style="color:#c62828;border-color:#e57373" onclick="deleteBpBookingAll('${id}')">Slett for alle uker</button>
+      <button class="btn" onclick="closeBpModal()">Avbryt</button>
+    </div>`;
+  modal.style.display = 'flex';
+}
+
+async function skipBpBookingDate(id, dateStr) {
+  closeBpModal();
+  try {
+    const booking = (ST._bpBookings || []).find(b => String(b.id) === String(id));
+    const existing = Array.isArray(booking?.skip_dates) ? booking.skip_dates : [];
+    if (!existing.includes(dateStr)) {
+      await sbPatch('bordplan_bookings?id=eq.' + id, { skip_dates: [...existing, dateStr] });
+    }
+    ST._bpBookings = null;
+    const fmtD = s => new Date(s + 'T12:00:00').toLocaleDateString('nb-NO', {weekday:'long', day:'numeric', month:'long'});
+    showAlert('Booking avlyst for ' + fmtD(dateStr) + '.');
+    renderTab();
+  } catch(e) {
+    showAlert('Feil: ' + e.message, 'error');
+  }
+}
+
+async function deleteBpBookingAll(id) {
+  closeBpModal();
+  if (!confirm('Slett den ukentlige bookingen for alle uker?')) return;
   try {
     await sbDelete('bordplan_bookings?id=eq.' + id);
     ST._bpBookings = null;
-    showAlert('Booking slettet.');
+    showAlert('Booking slettet for alle uker.');
     renderTab();
   } catch(e) {
     showAlert('Feil ved sletting: ' + e.message, 'error');
@@ -6863,34 +6905,31 @@ async function buildInnsikt() {
     return `${y}-W${String(wk).padStart(2,'0')}`;
   })();
 
+  const showCustom = !!ST._innsiktShowCustom;
   const periodBar = `
-  <div class="card" style="margin-bottom:1rem">
+  <div class="card" style="margin-bottom:1rem;padding:12px 16px">
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-      <span style="font-weight:600;color:var(--text2);font-size:0.85rem;margin-right:4px">Periode:</span>
-      ${modeBtn('thisWeek','Denne uken')}
-      ${modeBtn('lastWeek','Forrige uke')}
+      ${modeBtn('thisWeek','Denne uka')}
       ${modeBtn('thisMonth','Denne måneden')}
       ${modeBtn('lastMonth','Forrige måned')}
       ${modeBtn('thisYear',String(nowY))}
       ${modeBtn('all','Totalt')}
-      <span style="color:var(--border2);margin:0 4px">|</span>
-      <span style="font-weight:600;color:var(--text2);font-size:0.82rem">Skoleår:</span>
       ${modeBtn('schoolYear',`${String(curSY).slice(2)}/${String(curSY+1).slice(2)}`,String(curSY))}
+      <button class="btn btn-sm" onclick="ST._innsiktShowCustom=!ST._innsiktShowCustom;renderTab()" style="${showCustom?'background:#e3f2fd;border-color:#1565c0;color:#1565c0':''}">${showCustom?'▴':'▾'} Velg periode</button>
+      <span style="margin-left:auto">
+        <button class="btn btn-sm" onclick="printInnsiktRapport()" title="Skriv ut / lagre som PDF" style="background:#5c6bc0;border-color:#5c6bc0;color:#fff">🖨️ Rapport</button>
+      </span>
+    </div>
+    ${showCustom ? `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--border2)">
+      <span style="font-size:0.8rem;color:var(--text2);font-weight:600">Spesifikk periode:</span>
+      ${modeBtn('lastWeek','Forrige uke')}
       ${modeBtn('schoolYear',`${String(curSY-1).slice(2)}/${String(curSY).slice(2)}`,String(curSY-1))}
-      <span style="color:var(--border2);margin:0 4px">|</span>
-      <input type="week" value="${_isoWeekVal}" lang="nb-NO" style="font-size:0.82rem;padding:4px 8px;width:165px;${period.mode==='week'?'outline:2px solid var(--accent);border-radius:4px':''}"
-        title="Velg en bestemt uke"
-        onchange="ST._innsiktPeriod={mode:'week',value:this.value};renderTab()">
-      <input type="month" value="${period.mode==='month'?period.value:nowM}" style="font-size:0.82rem;padding:4px 8px;width:150px;${period.mode==='month'?'outline:2px solid var(--accent);border-radius:4px':''}"
-        onchange="ST._innsiktPeriod={mode:'month',value:this.value};renderTab()">
-      <input type="date" value="${period.mode==='day'?period.value:today()}" lang="nb-NO" style="font-size:0.82rem;padding:4px 8px;width:150px;${period.mode==='day'?'outline:2px solid var(--accent);border-radius:4px':''}"
-        title="Velg én bestemt dag"
-        onchange="ST._innsiktPeriod={mode:'day',value:this.value};renderTab()">
-    </div>
-    <div style="display:flex;justify-content:flex-end;margin-top:8px">
-      <button class="btn btn-sm" onclick="printInnsiktRapport()" title="Skriv ut / lagre som PDF" style="background:#5c6bc0;border-color:#5c6bc0;color:#fff">🖨️ Skriv ut rapport</button>
-    </div>
-    <div style="margin-top:8px;font-size:0.8rem;color:var(--text2)">Viser: <strong>${esc(label)}</strong>${dateFrom?` (${dateFrom} → ${dateTo||'i dag'})`:''}${sales.length===0?' — ingen salgsdata i perioden':''}</div>
+      <input type="week" value="${_isoWeekVal}" lang="nb-NO" style="font-size:0.82rem;padding:4px 8px;width:160px;${period.mode==='week'?'outline:2px solid var(--accent);border-radius:4px':''}" title="Velg uke" onchange="ST._innsiktPeriod={mode:'week',value:this.value};renderTab()">
+      <input type="month" value="${period.mode==='month'?period.value:nowM}" style="font-size:0.82rem;padding:4px 8px;width:145px;${period.mode==='month'?'outline:2px solid var(--accent);border-radius:4px':''}" onchange="ST._innsiktPeriod={mode:'month',value:this.value};renderTab()">
+      <input type="date" value="${period.mode==='day'?period.value:today()}" lang="nb-NO" style="font-size:0.82rem;padding:4px 8px;width:145px;${period.mode==='day'?'outline:2px solid var(--accent);border-radius:4px':''}" title="Velg dag" onchange="ST._innsiktPeriod={mode:'day',value:this.value};renderTab()">
+    </div>` : ''}
+    <div style="margin-top:8px;font-size:0.79rem;color:var(--text2)">Viser: <strong>${esc(label)}</strong>${dateFrom?` (${dateFrom} → ${dateTo||'i dag'})`:''}${sales.length===0?' — ingen salgsdata i perioden':''}</div>
   </div>`;
 
   // Shared: sub-tab navigation
@@ -7015,14 +7054,35 @@ async function buildInnsikt() {
     ST._chartData = { mode: 'oversikt', chartLabels, chartData, chartOrderData, kassertAmt, good2goAmt, matAmt, posRevenue, privateRevenue, totalCost, costByType, receiptDiag };
 
     return `${periodBar}${subNav}
-    <div style="font-size:0.75rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">📊 Salg og omsetning</div>
+    <div style="background:linear-gradient(135deg,#1565c0 0%,#0d47a1 100%);border-radius:var(--radius-sm);padding:20px 24px;margin-bottom:1rem;color:#fff">
+      <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;opacity:0.7;margin-bottom:12px">📊 ${esc(label)}</div>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end">
+        <div>
+          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Omsetning</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1">${fmt(revenue)}</div>
+          ${privateRevenue>0?`<div style="font-size:0.72rem;opacity:0.65;margin-top:3px">herav ${fmt(privateRevenue)} faktura</div>`:''}
+        </div>
+        <div>
+          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Resultat</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:${profit>=0?'#a5d6a7':'#ef9a9a'}">${fmt(profit)}</div>
+        </div>
+        <div style="border-left:1px solid rgba(255,255,255,0.3);padding-left:24px">
+          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Margin</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:${margin>=40?'#a5d6a7':margin>=20?'#fff176':'#ef9a9a'}">${fmtN(margin)}%</div>
+        </div>
+        <div>
+          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Solgte enheter</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1">${fmtN(totalUnits)}</div>
+        </div>
+      </div>
+    </div>
     <div class="stat-grid" style="margin-bottom:1rem">
-      <div class="stat"><div class="stat-val">${fmt(revenue)}</div><div class="stat-label">Estimert omsetning</div>${privateRevenue>0?`<div style="font-size:0.75rem;color:var(--text2);margin-top:2px">herav ${fmt(privateRevenue)} faktura</div>`:''}</div>
-      <div class="stat"><div class="stat-val">${fmt(totalCost)}</div><div class="stat-label">Innkjøp (kvitteringer)</div></div>
-      <div class="stat"><div class="stat-val" style="color:${profit>=0?'#3B6D11':'#A32D2D'}">${fmt(profit)}</div><div class="stat-label">Resultat (kvitteringer)</div></div>
-      <div class="stat"><div class="stat-val" style="color:${margin>=40?'#3B6D11':margin>=20?'#856404':'#A32D2D'}">${fmtN(margin)}%</div><div class="stat-label">Margin (kvitteringer)</div></div>
-      <div class="stat"><div class="stat-val">${fmtN(totalUnits)}</div><div class="stat-label">Solgte enheter</div></div>
-      <div class="stat"><div class="stat-val">${fmtN(totalWaste)}</div><div class="stat-label">Svinn totalt</div></div>
+      <div class="stat" style="border-left:4px solid #1565c0;padding:14px 16px"><div style="font-size:10px;color:#1565c0;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">💰 Omsetning</div><div class="stat-val" style="font-size:24px">${fmt(revenue)}</div><div class="stat-label">Estimert (kasse + faktura)</div></div>
+      <div class="stat" style="border-left:4px solid #0288d1;padding:14px 16px"><div style="font-size:10px;color:#0288d1;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">🧾 Innkjøp</div><div class="stat-val" style="font-size:24px">${fmt(totalCost)}</div><div class="stat-label">Kvitteringer registrert</div></div>
+      <div class="stat" style="border-left:4px solid ${profit>=0?'#2e7d32':'#c62828'};padding:14px 16px"><div style="font-size:10px;color:${profit>=0?'#2e7d32':'#c62828'};font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">📈 Resultat</div><div class="stat-val" style="font-size:24px;color:${profit>=0?'#2e7d32':'#c62828'}">${fmt(profit)}</div><div class="stat-label">Omsetning minus innkjøp</div></div>
+      <div class="stat" style="border-left:4px solid ${margin>=40?'#2e7d32':margin>=20?'#f57c00':'#c62828'};padding:14px 16px"><div style="font-size:10px;color:${margin>=40?'#2e7d32':margin>=20?'#f57c00':'#c62828'};font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">📊 Margin</div><div class="stat-val" style="font-size:24px;color:${margin>=40?'#2e7d32':margin>=20?'#f57c00':'#c62828'}">${fmtN(margin)}%</div><div class="stat-label">Dekningsgrad (kvitteringer)</div></div>
+      <div class="stat" style="border-left:4px solid #5c6bc0;padding:14px 16px"><div style="font-size:10px;color:#5c6bc0;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">📦 Solgt</div><div class="stat-val" style="font-size:24px">${fmtN(totalUnits)}</div><div class="stat-label">Enheter totalt</div></div>
+      <div class="stat" style="border-left:4px solid #e65100;padding:14px 16px"><div style="font-size:10px;color:#e65100;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:5px">🗑 Svinn</div><div class="stat-val" style="font-size:24px">${fmtN(totalWaste)}</div><div class="stat-label">Enheter kastet</div></div>
     </div>
     ${nWithCost > 0 ? `
     <div style="font-size:0.75rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px">🧾 Varekost fra oppskrifter (${nWithCost} av ${nTotal} produkter har kostdata)</div>
@@ -7085,15 +7145,15 @@ async function buildInnsikt() {
           <th>Produkt</th>
           <th style="text-align:right">Enheter</th>
           <th style="text-align:right">Omsetning</th>
-          <th style="text-align:right">Varekost</th>
-          <th style="text-align:right">Dekningsbidrag</th>
+          ${ST.role==='admin'?'<th style="text-align:right">Varekost</th><th style="text-align:right">Dekningsbidrag</th>':''}
           <th style="text-align:right">Margin %</th>
         </tr></thead>
         <tbody>
           ${prodStatsArr.map(p => {
             const db  = p.hasCost ? p.revenue - p.recipeCost : null;
             const pct = p.hasCost && p.revenue > 0 ? (db / p.revenue * 100) : null;
-            const col = pct == null ? 'var(--text2)' : pct >= 60 ? '#3B6D11' : pct >= 40 ? '#856404' : '#A32D2D';
+            const col = pct == null ? 'var(--text2)' : pct >= 60 ? '#2e7d32' : pct >= 40 ? '#f57c00' : '#c62828';
+            const barW = pct != null ? Math.min(100, Math.max(0, pct)).toFixed(1) : 0;
             const unmatchedBg = !p.matched ? 'background:#fff8e1' : '';
             const nameCell = p.matched
               ? esc(p.name)
@@ -7102,17 +7162,18 @@ async function buildInnsikt() {
               <td>${nameCell}</td>
               <td style="text-align:right">${fmtN(p.units)}</td>
               <td style="text-align:right">${p.matched ? fmt(p.revenue) : '<span style="color:#856404">—</span>'}</td>
-              <td style="text-align:right;color:var(--text2)">${p.hasCost ? fmt(p.recipeCost) : '—'}</td>
-              <td style="text-align:right;font-weight:${db!=null?'600':'400'};color:${db!=null?(db>=0?'#3B6D11':'#A32D2D'):'var(--text2)'}">${db!=null?fmt(db):'—'}</td>
-              <td style="text-align:right;font-weight:600;color:${col}">${pct!=null?fmtN(pct)+'%':'—'}</td>
+              ${ST.role==='admin'?`<td style="text-align:right;color:var(--text2)">${p.hasCost ? fmt(p.recipeCost) : '—'}</td><td style="text-align:right;font-weight:${db!=null?'600':'400'};color:${db!=null?(db>=0?'#2e7d32':'#c62828'):'var(--text2)'}">${db!=null?fmt(db):'—'}</td>`:''}
+              <td style="text-align:right;font-weight:600;color:${col}">
+                ${pct!=null?fmtN(pct)+'%':'—'}
+                ${pct!=null?`<div style="margin-top:3px;height:4px;background:var(--border2);border-radius:2px;width:56px;overflow:hidden;margin-left:auto"><div style="height:4px;background:${col};width:${barW}%;border-radius:2px"></div></div>`:''}
+              </td>
             </tr>`;
           }).join('')}
           <tr style="font-weight:700;border-top:2px solid var(--border)">
             <td>Totalt</td>
             <td style="text-align:right">${fmtN(prodStatsArr.reduce((s,p)=>s+p.units,0))}</td>
             <td style="text-align:right">${fmt(revenue)}</td>
-            <td style="text-align:right">${nWithCost>0?fmt(totalRecipeCost):'—'}</td>
-            <td style="text-align:right">${nWithCost>0?fmt(recipeProfit):'—'}</td>
+            ${ST.role==='admin'?`<td style="text-align:right">${nWithCost>0?fmt(totalRecipeCost):'—'}</td><td style="text-align:right">${nWithCost>0?fmt(recipeProfit):'—'}</td>`:''}
             <td style="text-align:right">${recipeMarginPct!=null?fmtN(recipeMarginPct)+'%':'—'}</td>
           </tr>
         </tbody>
