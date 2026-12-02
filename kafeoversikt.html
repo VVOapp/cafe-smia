@@ -7054,25 +7054,25 @@ async function buildInnsikt() {
     ST._chartData = { mode: 'oversikt', chartLabels, chartData, chartOrderData, kassertAmt, good2goAmt, matAmt, posRevenue, privateRevenue, totalCost, costByType, receiptDiag };
 
     return `${periodBar}${subNav}
-    <div style="background:linear-gradient(135deg,#1565c0 0%,#0d47a1 100%);border-radius:var(--radius-sm);padding:20px 24px;margin-bottom:1rem;color:#fff">
-      <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;opacity:0.7;margin-bottom:12px">📊 ${esc(label)}</div>
+    <div style="background:#e8f0fe;border-left:4px solid #1565c0;border-radius:var(--radius-sm);padding:18px 22px;margin-bottom:1rem">
+      <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:#1565c0;font-weight:700;margin-bottom:12px">📊 ${esc(label)}</div>
       <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end">
         <div>
-          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Omsetning</div>
-          <div style="font-size:1.85rem;font-weight:800;line-height:1">${fmt(revenue)}</div>
-          ${privateRevenue>0?`<div style="font-size:0.72rem;opacity:0.65;margin-top:3px">herav ${fmt(privateRevenue)} faktura</div>`:''}
+          <div style="font-size:0.76rem;color:var(--text2);margin-bottom:3px">Omsetning</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:var(--text)">${fmt(revenue)}</div>
+          ${privateRevenue>0?`<div style="font-size:0.72rem;color:var(--text2);margin-top:3px">herav ${fmt(privateRevenue)} faktura</div>`:''}
         </div>
         <div>
-          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Resultat</div>
-          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:${profit>=0?'#a5d6a7':'#ef9a9a'}">${fmt(profit)}</div>
+          <div style="font-size:0.76rem;color:var(--text2);margin-bottom:3px">Resultat</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:${profit>=0?'#2e7d32':'#c62828'}">${fmt(profit)}</div>
         </div>
-        <div style="border-left:1px solid rgba(255,255,255,0.3);padding-left:24px">
-          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Margin</div>
-          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:${margin>=40?'#a5d6a7':margin>=20?'#fff176':'#ef9a9a'}">${fmtN(margin)}%</div>
+        <div style="border-left:1px solid var(--border);padding-left:24px">
+          <div style="font-size:0.76rem;color:var(--text2);margin-bottom:3px">Margin</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:${margin>=40?'#2e7d32':margin>=20?'#f57c00':'#c62828'}">${fmtN(margin)}%</div>
         </div>
         <div>
-          <div style="font-size:0.76rem;opacity:0.75;margin-bottom:3px">Solgte enheter</div>
-          <div style="font-size:1.85rem;font-weight:800;line-height:1">${fmtN(totalUnits)}</div>
+          <div style="font-size:0.76rem;color:var(--text2);margin-bottom:3px">Solgte enheter</div>
+          <div style="font-size:1.85rem;font-weight:800;line-height:1;color:var(--text)">${fmtN(totalUnits)}</div>
         </div>
       </div>
     </div>
