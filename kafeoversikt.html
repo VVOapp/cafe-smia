@@ -5211,7 +5211,7 @@ async function buildBordplan() {
         const tLabels = ids.map(id => layout.find(t => t.id === id)?.label || id).join(', ');
         const idsJson = JSON.stringify(ids).replace(/"/g,'&quot;');
         const highlighted = (ST._bpSelected || []).some(selId => ids.includes(selId));
-        return `<div style="background:#fff;border:2px solid ${highlighted?'#1565c0':'#e0e0e0'};border-radius:6px;padding:8px 10px;font-size:0.82rem;min-width:220px;max-width:300px;flex:1 1 220px;${highlighted?'box-shadow:0 0 0 3px #bbdefb;':''}">
+        return `<div style="background:#fff;border:2px solid ${highlighted?'#1565c0':'#e0e0e0'};border-radius:6px;padding:8px 10px;font-size:0.82rem;min-width:220px;max-width:300px;flex:1 1 220px;cursor:pointer;${highlighted?'box-shadow:0 0 0 3px #bbdefb;':''}" onclick="if(!event.target.closest('button')){const ids=${idsJson};const cur=ST._bpSelected||[];const allSel=ids.every(id=>cur.includes(id));ST._bpSelected=allSel?[]:ids;renderTab()}" title="Klikk for å markere bord på kartet">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:4px">
             <div>
               <strong>${(b.start_time||'?').slice(0,5)}${b.end_time?' – '+(b.end_time).slice(0,5):''}</strong>
