@@ -7054,9 +7054,9 @@ async function buildInnsikt() {
     ST._chartData = { mode: 'oversikt', chartLabels, chartData, chartOrderData, kassertAmt, good2goAmt, matAmt, posRevenue, privateRevenue, totalCost, costByType, receiptDiag };
 
     return `${periodBar}${subNav}
-    <div style="background:#e8f0fe;border-left:4px solid #1565c0;border-radius:var(--radius-sm);padding:18px 22px;margin-bottom:1rem">
+    <div style="background:var(--bg);border:2px solid #1565c0;border-radius:var(--radius-sm);padding:18px 22px;margin-bottom:1rem">
       <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.08em;color:#1565c0;font-weight:700;margin-bottom:12px">📊 ${esc(label)}</div>
-      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end">
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
         <div>
           <div style="font-size:0.76rem;color:var(--text2);margin-bottom:3px">Omsetning</div>
           <div style="font-size:1.85rem;font-weight:800;line-height:1;color:var(--text)">${fmt(revenue)}</div>
